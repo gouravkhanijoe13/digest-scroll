@@ -1,75 +1,135 @@
-# Welcome to your Lovable project
+# doomscroll-learn
 
-## Project info
+> Hosted in the [`digest-scroll`](https://github.com/gouravkhanijoe13/digest-scroll) repository.
 
-**URL**: https://lovable.dev/projects/910335cc-98bf-4008-94fa-e99063e00711
+> **TikTok for dense knowledge.** Upload a hard PDF — a research paper, a book chapter, a technical spec — and get back a swipeable story of bite-sized, visually digestible slides that actually teach you the thing.
 
-## How can I edit this code?
+[![CI](https://github.com/gouravkhanijoe13/digest-scroll/actions/workflows/ci.yml/badge.svg)](https://github.com/gouravkhanijoe13/digest-scroll/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 
-There are several ways of editing your application.
+## Why
 
-**Use Lovable**
+Dense documents are written for archival, not for learning. The information you need is in there, but it's buried under formalism, hedging, and structure optimized for peer review — not comprehension.
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/910335cc-98bf-4008-94fa-e99063e00711) and start prompting.
+`doomscroll-learn` is an AI pipeline that performs **pedagogical decomposition**: it understands how a human would *teach* a document's content, then restructures it as a swipeable story — the format your brain is already addicted to.
 
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+```
+PDF Upload → Understanding → Chunking → Slide Generation → Swipeable UI
 ```
 
-**Edit a file directly in GitHub**
+## How it works
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+This is a **pipeline agent** (not a ReAct loop — see [ADR-001](docs/decisions/001-why-pipeline-not-loop.md)). Think of it as an assembly line with intelligent workers at each station:
 
-**Use GitHub Codespaces**
+```
+┌─────────────┐    ┌──────────────┐    ┌─────────────────┐    ┌──────────────┐
+│  PDF Parser │───▶│ Doc Analyzer │───▶│  Slide Planner  │───▶│ Slide Writer │
+│  (Tool)     │    │  (LLM Step)  │    │  (LLM Step)     │    │ (LLM Step)   │
+└─────────────┘    └──────────────┘    └─────────────────┘    └──────┬───────┘
+                         │                      │                    │
+                    "What kind of          "What's the        ┌──────▼───────┐
+                     doc is this?           story arc?"       │  Coherence   │
+                     What's hard?"                            │  + Judge     │
+                                                              └──────────────┘
+```
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+1. **PDF Parser** (`backend/doomscroll/parser/`) — extracts text while preserving structure, detects document type. Pure tool, no LLM.
+2. **Doc Analyzer** (`backend/doomscroll/agent/analyzer.py`) — the most important step. What's the core thesis? Which 3–5 concepts *must* a reader understand? What's genuinely hard here?
+3. **Slide Planner** (`backend/doomscroll/agent/planner.py`) — produces a story arc as a slide outline *before* any content is written.
+4. **Slide Writer** (`backend/doomscroll/agent/writer.py`) — writes each slide independently under a strict contract: 1 headline (≤8 words), ≤3 bullets (≤12 words each), 1 "aha" line, every slide grounded in source chunks.
+5. **Coherence pass** (`backend/doomscroll/agent/coherence.py`) — reads the whole deck and fixes narrative flow.
+6. **Accuracy judge** (`backend/doomscroll/evaluator/`) — LLM-as-judge checking each slide against its source chunks: "Does this slide misrepresent the source?"
 
-## What technologies are used for this project?
+### Slide taxonomy
 
-This project is built with:
+| Slide type | Purpose                 | Example                                        |
+|------------|-------------------------|------------------------------------------------|
+| `hook`     | Why should I care?      | "This paper changes how databases handle time" |
+| `problem`  | What was broken before? | The gap this work fills                        |
+| `concept`  | Explain one idea        | Define one term/mechanism                      |
+| `insight`  | The surprising finding  | The key result                                 |
+| `analogy`  | Make it human           | "Think of it like a Netflix queue but for…"    |
+| `so_what`  | Real-world impact       | What changes because of this                   |
+| `tldr`     | Final swipe             | 3 bullets, walk away knowing these             |
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+## Quickstart
 
-## How can I deploy this project?
+### Backend
 
-Simply open [Lovable](https://lovable.dev/projects/910335cc-98bf-4008-94fa-e99063e00711) and click on Share -> Publish.
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
 
-## Can I connect a custom domain to my Lovable project?
+export ANTHROPIC_API_KEY=sk-ant-...
 
-Yes, you can!
+# Run the pipeline on a PDF from the CLI
+python -m doomscroll.cli path/to/paper.pdf -o deck.json
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+# Or start the API server
+uvicorn doomscroll.api.main:app --reload
+# POST a PDF to http://localhost:8000/api/decks
+```
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/tips-tricks/custom-domain#step-by-step-guide)
+### Frontend
 
-hi fron chat gpt agent
+```bash
+cd frontend
+npm install
+npm run dev
+# open http://localhost:5173 — renders the bundled sample deck,
+# or talks to the backend at localhost:8000 if it's running
+```
+
+### Programmatic use
+
+```python
+from doomscroll.agent.pipeline import Pipeline
+
+deck = Pipeline().run("attention_is_all_you_need.pdf")
+# deck.slides -> [Slide(type="hook", headline="...", bullets=[...], aha="..."), ...]
+print(deck.model_dump_json(indent=2))
+```
+
+## Tech stack
+
+| Layer           | Choice               | Why                                          |
+|-----------------|----------------------|----------------------------------------------|
+| PDF parsing     | `pdfplumber`         | Preserves structure well                     |
+| LLM             | Claude (`claude-opus-4-8`) | Best at following structured output contracts |
+| Output format   | Structured JSON (Pydantic) | Drives any frontend                    |
+| API             | FastAPI              | Clean Python API, async-friendly             |
+| Frontend        | React + Vite + Tailwind | Swipeable card UI                         |
+
+## What makes this hard
+
+These are the problems the architecture is designed around (see [ARCHITECTURE.md](ARCHITECTURE.md) for details):
+
+1. **Accuracy vs. conciseness** — a 3-bullet slide loses nuance; the judge step checks which nuance was acceptable to lose.
+2. **Variable doc structure** — a research paper isn't a book chapter; the analyzer detects this and the planner adapts.
+3. **Hallucination on dense content** — every slide carries `source_chunks` pointers back to the original text.
+4. **Slide coherence** — independently written slides don't always flow; the coherence pass fixes the seams.
+
+## Project status & roadmap
+
+This is **v0 — the vertical slice**: upload a PDF → get a JSON array of slide objects → render them as cards in the browser.
+
+- [x] Pipeline: parse → analyze → plan → write → coherence
+- [x] Slide grounding (`source_chunks` on every slide)
+- [x] LLM-as-judge accuracy evaluator
+- [x] FastAPI upload endpoint + CLI
+- [x] React card viewer with swipe/keyboard navigation
+- [ ] Persistence (SQLite → Postgres)
+- [ ] Figure/table extraction onto slides
+- [ ] Swipe animations & mobile polish
+- [ ] Multi-document collections ("feeds")
+- [ ] Spaced-repetition resurfacing of decks
+
+## Contributing
+
+Contributions are very welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community standards. Good first issues are labeled [`good first issue`](https://github.com/gouravkhanijoe13/digest-scroll/labels/good%20first%20issue).
+
+## License
+
+[MIT](LICENSE)
