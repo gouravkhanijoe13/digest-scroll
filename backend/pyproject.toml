@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "doomscroll"
+version = "0.1.0"
+description = "Turn dense PDFs into swipeable, bite-sized slide decks with an LLM pipeline."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Gourav Khanijoe", email = "gouravkhanijoe@gmail.com" }]
+dependencies = [
+    "anthropic>=0.40",
+    "pdfplumber>=0.11",
+    "pydantic>=2.6",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+doomscroll = "doomscroll.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["doomscroll*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# B008: FastAPI's `Depends`/`File`/`Query` defaults are called in argument
+# defaults by design — that's the framework's idiom, not a bug.
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
